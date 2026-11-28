@@ -4,9 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.karen.domain.chat.ChatMessage
 import com.example.karen.domain.chat.ChatRepository
+import com.example.karen.domain.chat.MessageSource
 import com.example.karen.domain.chat.PendingConfirmation
 import com.example.karen.domain.settings.AppSettings
 import com.example.karen.domain.settings.SettingsRepository
+import com.example.karen.domain.voice.SpeechRecognizerEngine
+import com.example.karen.domain.voice.SpeechSynthesizer
+import com.example.karen.domain.voice.SttState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +23,8 @@ data class HomeUiState(
     val inputText: String = "",
     val liveTranscript: String = "",
     val isListening: Boolean = false,
+    val isLoadingSpeechModel: Boolean = false,
+    val isSpeaking: Boolean = false,
     val isOnlineActive: Boolean = false,
     val statusHint: String? = null,
     val pendingConfirmation: PendingConfirmation? = null
@@ -26,38 +32,70 @@ data class HomeUiState(
 
 class HomeViewModel(
     private val chatRepository: ChatRepository,
-    settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val speechRecognizer: SpeechRecognizerEngine,
+    private val speechSynthesizer: SpeechSynthesizer
 ) : ViewModel() {
 
     private val _inputText = MutableStateFlow("")
-    private val _liveTranscript = MutableStateFlow("")
-    private val _isListening = MutableStateFlow(false)
     private val _statusHint = MutableStateFlow<String?>(null)
+    private var lastSpokenMessageId: String? = chatRepository.messages.value.lastOrNull()?.id
+
+    init {
+        viewModelScope.launch {
+            chatRepository.messages.collect { list ->
+                val latest = list.lastOrNull() ?: return@collect
+                if (!latest.isFromUser &&
+                    latest.source != MessageSource.SYSTEM &&
+                    latest.id != lastSpokenMessageId
+                ) {
+                    lastSpokenMessageId = latest.id
+                    val s = settingsRepository.settings.value
+                    if (s.ttsEnabled && speechRecognizer.state.value !is SttState.Listening) {
+                        speechSynthesizer.updateConfig(s.ttsSpeed, s.ttsPitch, s.ttsVoiceName)
+                        speechSynthesizer.speak(latest.text)
+                    }
+                }
+            }
+        }
+    }
 
     val uiState: StateFlow<HomeUiState> = combine(
         chatRepository.messages,
         _inputText,
-        _liveTranscript,
-        _isListening,
+        speechRecognizer.partialText,
+        speechRecognizer.state,
         settingsRepository.settings,
         _statusHint,
-        chatRepository.pendingConfirmation
+        chatRepository.pendingConfirmation,
+        speechSynthesizer.isSpeaking
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val messages = values[0] as List<ChatMessage>
         val inputText = values[1] as String
-        val liveTranscript = values[2] as String
-        val isListening = values[3] as Boolean
+        val partialText = values[2] as String
+        val sttState = values[3] as SttState
         val settings = values[4] as AppSettings
         val statusHint = values[5] as String?
         val pending = values[6] as PendingConfirmation?
+        val isSpeaking = values[7] as Boolean
+
+        val effectiveHint = when (sttState) {
+            is SttState.LoadingModel -> "Loading offline speech model..."
+            is SttState.Listening -> "Listening... Tap mic again to stop."
+            is SttState.Error -> sttState.message
+            SttState.Idle -> statusHint
+        }
+
         HomeUiState(
             messages = messages,
             inputText = inputText,
-            liveTranscript = liveTranscript,
-            isListening = isListening,
+            liveTranscript = partialText,
+            isListening = sttState is SttState.Listening,
+            isLoadingSpeechModel = sttState is SttState.LoadingModel,
+            isSpeaking = isSpeaking,
             isOnlineActive = settings.isOnlineActive,
-            statusHint = statusHint,
+            statusHint = effectiveHint,
             pendingConfirmation = pending
         )
     }.stateIn(
@@ -79,6 +117,35 @@ class HomeViewModel(
         }
     }
 
+    fun togglePushToTalk(hasMicPermission: Boolean) {
+        if (!hasMicPermission) {
+            _statusHint.value = "Microphone permission is needed for push-to-talk."
+            return
+        }
+
+        // Always stop TTS before listening so Karen never hears itself
+        speechSynthesizer.stop()
+
+        val currentState = speechRecognizer.state.value
+        if (currentState is SttState.Listening || currentState is SttState.LoadingModel) {
+            speechRecognizer.stopListening()
+            return
+        }
+
+        _statusHint.value = null
+        viewModelScope.launch {
+            speechRecognizer.startListening { finalTranscript ->
+                viewModelScope.launch {
+                    chatRepository.sendUserMessage(finalTranscript)
+                }
+            }
+        }
+    }
+
+    fun stopSpeaking() {
+        speechSynthesizer.stop()
+    }
+
     fun confirmPendingAction() {
         viewModelScope.launch {
             chatRepository.confirmPendingAction()
@@ -89,22 +156,8 @@ class HomeViewModel(
         chatRepository.cancelPendingAction()
     }
 
-    fun onMicClicked() {
-        val next = !_isListening.value
-        _isListening.value = next
-        _liveTranscript.value = if (next) {
-            "Listening (Phase 3 will enable on-device STT)..."
-        } else {
-            ""
-        }
-        _statusHint.value = if (next) {
-            "Voice capture is a visual stub in Phase 2. Use text input below."
-        } else {
-            null
-        }
-    }
-
     fun clearChat() {
+        speechSynthesizer.stop()
         chatRepository.clearHistory()
     }
 }

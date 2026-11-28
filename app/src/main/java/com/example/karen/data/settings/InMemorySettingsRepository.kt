@@ -2,6 +2,7 @@ package com.example.karen.data.settings
 
 import com.example.karen.domain.settings.AppSettings
 import com.example.karen.domain.settings.SettingsRepository
+import com.example.karen.domain.voice.SpeechModelOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,5 +27,25 @@ class InMemorySettingsRepository : SettingsRepository {
 
     override fun setOnlineActive(active: Boolean) {
         _settings.update { it.copy(isOnlineActive = active) }
+    }
+
+    override fun setTtsEnabled(enabled: Boolean) {
+        _settings.update { it.copy(ttsEnabled = enabled) }
+    }
+
+    override fun setTtsSpeed(speed: Float) {
+        _settings.update { it.copy(ttsSpeed = speed.coerceIn(0.5f, 2.0f)) }
+    }
+
+    override fun setTtsPitch(pitch: Float) {
+        _settings.update { it.copy(ttsPitch = pitch.coerceIn(0.5f, 2.0f)) }
+    }
+
+    override fun setTtsVoiceName(voiceName: String?) {
+        _settings.update { it.copy(ttsVoiceName = voiceName) }
+    }
+
+    override fun setSelectedSttModel(model: SpeechModelOption) {
+        _settings.update { it.copy(selectedSttModel = model) }
     }
 }

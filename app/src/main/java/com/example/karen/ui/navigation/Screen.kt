@@ -1,6 +1,7 @@
 package com.example.karen.ui.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Memory
@@ -20,6 +21,7 @@ enum class KarenScreen(
     Skills("skills", "Skills", Icons.Default.Build),
     Models("models", "Models", Icons.Default.Storage),
     Voice("voice", "Voice", Icons.Default.RecordVoiceOver),
+    Accuracy("accuracy", "Accuracy Test", Icons.Default.Assessment),
     Permissions("permissions", "Permissions", Icons.Default.Security),
     Settings("settings", "Settings", Icons.Default.Settings)
 }

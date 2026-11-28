@@ -9,6 +9,9 @@ import com.example.karen.data.skills.AndroidContactGateway
 import com.example.karen.data.skills.AndroidFlashlightGateway
 import com.example.karen.data.skills.AndroidMediaGateway
 import com.example.karen.data.skills.AndroidSystemSettingsGateway
+import com.example.karen.data.voice.AndroidTextToSpeechEngine
+import com.example.karen.data.voice.MultiModelSpeechRecognizerEngine
+import com.example.karen.data.voice.SpeechModelManager
 import com.example.karen.domain.chat.ChatRepository
 import com.example.karen.domain.router.IntentRouter
 import com.example.karen.domain.settings.SettingsRepository
@@ -26,11 +29,15 @@ import com.example.karen.domain.skills.OpenAppSkill
 import com.example.karen.domain.skills.SystemSettingsGateway
 import com.example.karen.domain.skills.SystemSettingsSkill
 import com.example.karen.domain.skills.TimerSkill
+import com.example.karen.domain.voice.SpeechRecognizerEngine
+import com.example.karen.domain.voice.SpeechSynthesizer
 import com.example.karen.services.DeviceMemoryMonitor
+import com.example.karen.ui.accuracy.AccuracyTestViewModel
 import com.example.karen.ui.home.HomeViewModel
 import com.example.karen.ui.permissions.PermissionsViewModel
 import com.example.karen.ui.settings.SettingsViewModel
 import com.example.karen.ui.skills.SkillsViewModel
+import com.example.karen.ui.voice.VoiceViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -64,8 +71,45 @@ val appModule = module {
     single { IntentRouter(skills = get()) }
     single<ChatRepository> { InMemoryChatRepository(skills = get(), router = get()) }
 
-    viewModel { HomeViewModel(chatRepository = get(), settingsRepository = get()) }
+    // Voice & Speech
+    single { SpeechModelManager(androidContext(), settingsRepository = get()) }
+    single {
+        MultiModelSpeechRecognizerEngine(
+            modelManager = get(),
+            settingsRepository = get(),
+            intentRouter = get(),
+            contactGateway = get(),
+            appLauncher = get()
+        )
+    }
+    single<SpeechRecognizerEngine> { get<MultiModelSpeechRecognizerEngine>() }
+    single<SpeechSynthesizer> { AndroidTextToSpeechEngine(androidContext()) }
+
+    viewModel {
+        HomeViewModel(
+            chatRepository = get(),
+            settingsRepository = get(),
+            speechRecognizer = get(),
+            speechSynthesizer = get()
+        )
+    }
     viewModel { PermissionsViewModel(permissionChecker = get()) }
     viewModel { SettingsViewModel(settingsRepository = get(), memoryMonitor = get()) }
     viewModel { SkillsViewModel(skills = get()) }
+    viewModel {
+        VoiceViewModel(
+            modelManager = get(),
+            speechRecognizer = get(),
+            speechSynthesizer = get(),
+            settingsRepository = get()
+        )
+    }
+    viewModel {
+        AccuracyTestViewModel(
+            modelManager = get(),
+            speechRecognizer = get(),
+            settingsRepository = get(),
+            intentRouter = get()
+        )
+    }
 }

@@ -39,11 +39,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.karen.domain.settings.SettingsRepository
+import com.example.karen.ui.accuracy.AccuracyTestScreen
 import com.example.karen.ui.home.HomeScreen
 import com.example.karen.ui.permissions.PermissionsScreen
 import com.example.karen.ui.placeholders.PlaceholderFeatureScreen
 import com.example.karen.ui.settings.SettingsScreen
 import com.example.karen.ui.skills.SkillsScreen
+import com.example.karen.ui.voice.VoiceScreen
 import com.example.karen.ui.theme.KarenOfflineGreen
 import com.example.karen.ui.theme.KarenOnlineAmber
 import kotlinx.coroutines.launch
@@ -133,13 +135,8 @@ fun KarenAppShell(
                         summary = "Download, verify SHA-256, and manage Q4 GGUF local language models (Qwen2.5-0.5B/1.5B, Llama-3.2-1B), STT, and Piper TTS voices."
                     )
                 }
-                composable(KarenScreen.Voice.route) {
-                    PlaceholderFeatureScreen(
-                        title = "Voice",
-                        phase = "Phase 3 & 5",
-                        summary = "Configure on-device speech-to-text (sherpa-onnx / Whisper accurate mode) and Piper TTS voices, speed, and pitch."
-                    )
-                }
+                composable(KarenScreen.Voice.route) { VoiceScreen() }
+                composable(KarenScreen.Accuracy.route) { AccuracyTestScreen() }
                 composable(KarenScreen.Permissions.route) { PermissionsScreen() }
                 composable(KarenScreen.Settings.route) { SettingsScreen() }
             }

@@ -1,5 +1,9 @@
 package com.example.karen.ui.home
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -31,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +47,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,10 +56,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.karen.domain.chat.ChatMessage
 import com.example.karen.domain.chat.PendingConfirmation
@@ -68,6 +76,13 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.togglePushToTalk(hasMicPermission = granted)
+    }
 
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
@@ -83,9 +98,21 @@ fun HomeScreen(
     ) {
         VoiceOrbSection(
             isListening = state.isListening,
+            isSpeaking = state.isSpeaking,
             liveTranscript = state.liveTranscript,
             statusHint = state.statusHint,
-            onMicClick = viewModel::onMicClicked
+            onMicClick = {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    viewModel.togglePushToTalk(hasMicPermission = true)
+                } else {
+                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            onStopSpeaking = viewModel::stopSpeaking
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -178,14 +205,16 @@ private fun ConfirmationBanner(
 @Composable
 private fun VoiceOrbSection(
     isListening: Boolean,
+    isSpeaking: Boolean,
     liveTranscript: String,
     statusHint: String?,
-    onMicClick: () -> Unit
+    onMicClick: () -> Unit,
+    onStopSpeaking: () -> Unit
 ) {
     val transition = rememberInfiniteTransition(label = "orbPulse")
     val pulse by transition.animateFloat(
         initialValue = 0.88f,
-        targetValue = if (isListening) 1.15f else 1.0f,
+        targetValue = if (isListening || isSpeaking) 1.15f else 1.0f,
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = if (isListening) 800 else 2200,
@@ -209,7 +238,7 @@ private fun VoiceOrbSection(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            KarenPrimary.copy(alpha = if (isListening) 0.45f else 0.22f),
+                            KarenPrimary.copy(alpha = if (isListening || isSpeaking) 0.45f else 0.22f),
                             KarenPrimaryContainer.copy(alpha = 0.08f),
                             Color.Transparent
                         )
@@ -241,6 +270,13 @@ private fun VoiceOrbSection(
                     contentDescription = if (isListening) "Stop listening" else "Start listening",
                     modifier = Modifier.size(32.dp)
                 )
+            }
+        }
+
+        if (isSpeaking) {
+            TextButton(onClick = onStopSpeaking) {
+                Icon(Icons.Default.Stop, contentDescription = "Stop speaking", modifier = Modifier.size(18.dp))
+                Text(" Stop Speaking")
             }
         }
 
