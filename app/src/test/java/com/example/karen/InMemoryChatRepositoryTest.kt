@@ -4,9 +4,14 @@ import com.example.karen.data.chat.InMemoryChatRepository
 import com.example.karen.domain.chat.MessageSource
 import com.example.karen.domain.skill.Skill
 import com.example.karen.domain.skill.SkillResult
+import com.example.karen.domain.skills.CallSkill
+import com.example.karen.domain.skills.ContactEntry
+import com.example.karen.domain.skills.ContactGateway
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,7 +27,7 @@ class InMemoryChatRepositoryTest {
     }
 
     @Test
-    fun `sending text message appends user message and stub reply`() = runTest {
+    fun `sending text message appends user message and fallback reply`() = runTest {
         val repo = InMemoryChatRepository()
         repo.sendUserMessage("Hello Karen")
 
@@ -76,6 +81,51 @@ class InMemoryChatRepositoryTest {
         val reply = repo.messages.value.last()
         assertEquals("I can't do that on this phone.", reply.text)
         assertEquals(MessageSource.SKILL, reply.source)
+    }
+
+    @Test
+    fun `call skill requires confirmation before placing call`() = runTest {
+        var callPlaced = false
+        val gateway = object : ContactGateway {
+            override fun hasContactsPermission() = true
+            override fun hasCallPermission() = true
+            override fun findContacts(query: String) = listOf(ContactEntry("Mom", "+15551234"))
+            override fun placeCall(phoneNumber: String): Boolean {
+                callPlaced = true
+                return true
+            }
+        }
+        val repo = InMemoryChatRepository(skills = listOf(CallSkill(gateway)))
+
+        repo.sendUserMessage("call Mom")
+        assertFalse(callPlaced)
+        assertNotNull(repo.pendingConfirmation.value)
+
+        repo.confirmPendingAction()
+        assertTrue(callPlaced)
+        assertNull(repo.pendingConfirmation.value)
+        assertEquals("Calling Mom...", repo.messages.value.last().text)
+    }
+
+    @Test
+    fun `cancelling pending call does not place call`() = runTest {
+        var callPlaced = false
+        val gateway = object : ContactGateway {
+            override fun hasContactsPermission() = true
+            override fun hasCallPermission() = true
+            override fun findContacts(query: String) = listOf(ContactEntry("Mom", "+15551234"))
+            override fun placeCall(phoneNumber: String): Boolean {
+                callPlaced = true
+                return true
+            }
+        }
+        val repo = InMemoryChatRepository(skills = listOf(CallSkill(gateway)))
+
+        repo.sendUserMessage("call Mom")
+        repo.sendUserMessage("no")
+        assertFalse(callPlaced)
+        assertNull(repo.pendingConfirmation.value)
+        assertEquals("Cancelled.", repo.messages.value.last().text)
     }
 
     @Test

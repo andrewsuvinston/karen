@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,10 +31,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.karen.domain.chat.ChatMessage
+import com.example.karen.domain.chat.PendingConfirmation
 import com.example.karen.ui.theme.KarenPrimary
 import com.example.karen.ui.theme.KarenPrimaryContainer
 import org.koin.androidx.compose.koinViewModel
@@ -77,7 +81,6 @@ fun HomeScreen(
             .imePadding()
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        // Voice orb + large mic button header
         VoiceOrbSection(
             isListening = state.isListening,
             liveTranscript = state.liveTranscript,
@@ -87,7 +90,6 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Chat message list
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -101,9 +103,16 @@ fun HomeScreen(
             }
         }
 
+        state.pendingConfirmation?.let { pending ->
+            ConfirmationBanner(
+                confirmation = pending,
+                onConfirm = viewModel::confirmPendingAction,
+                onCancel = viewModel::cancelPendingAction
+            )
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Text input bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -130,6 +139,37 @@ fun HomeScreen(
                     imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = "Send"
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmationBanner(
+    confirmation: PendingConfirmation,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = confirmation.prompt,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onConfirm) {
+                    Text("Confirm")
+                }
+                OutlinedButton(onClick = onCancel) {
+                    Text("Cancel")
+                }
             }
         }
     }

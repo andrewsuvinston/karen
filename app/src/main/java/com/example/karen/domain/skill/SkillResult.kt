@@ -8,7 +8,8 @@ sealed interface SkillResult {
         val message: String,
         val speakText: String? = message,
         val requiresConfirmation: Boolean = false,
-        val confirmationPrompt: String? = null
+        val confirmationPrompt: String? = null,
+        val pendingAction: (suspend () -> SkillResult)? = null
     ) : SkillResult
 
     data class Unsupported(

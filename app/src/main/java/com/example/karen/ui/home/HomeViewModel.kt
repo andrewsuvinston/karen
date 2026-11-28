@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.karen.domain.chat.ChatMessage
 import com.example.karen.domain.chat.ChatRepository
+import com.example.karen.domain.chat.PendingConfirmation
+import com.example.karen.domain.settings.AppSettings
 import com.example.karen.domain.settings.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,7 +20,8 @@ data class HomeUiState(
     val liveTranscript: String = "",
     val isListening: Boolean = false,
     val isOnlineActive: Boolean = false,
-    val statusHint: String? = null
+    val statusHint: String? = null,
+    val pendingConfirmation: PendingConfirmation? = null
 )
 
 class HomeViewModel(
@@ -37,22 +40,25 @@ class HomeViewModel(
         _liveTranscript,
         _isListening,
         settingsRepository.settings,
-        _statusHint
+        _statusHint,
+        chatRepository.pendingConfirmation
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val messages = values[0] as List<ChatMessage>
         val inputText = values[1] as String
         val liveTranscript = values[2] as String
         val isListening = values[3] as Boolean
-        val settings = values[4] as com.example.karen.domain.settings.AppSettings
+        val settings = values[4] as AppSettings
         val statusHint = values[5] as String?
+        val pending = values[6] as PendingConfirmation?
         HomeUiState(
             messages = messages,
             inputText = inputText,
             liveTranscript = liveTranscript,
             isListening = isListening,
             isOnlineActive = settings.isOnlineActive,
-            statusHint = statusHint
+            statusHint = statusHint,
+            pendingConfirmation = pending
         )
     }.stateIn(
         scope = viewModelScope,
@@ -73,6 +79,16 @@ class HomeViewModel(
         }
     }
 
+    fun confirmPendingAction() {
+        viewModelScope.launch {
+            chatRepository.confirmPendingAction()
+        }
+    }
+
+    fun cancelPendingAction() {
+        chatRepository.cancelPendingAction()
+    }
+
     fun onMicClicked() {
         val next = !_isListening.value
         _isListening.value = next
@@ -82,7 +98,7 @@ class HomeViewModel(
             ""
         }
         _statusHint.value = if (next) {
-            "Voice capture is a visual stub in Phase 1. Use text input below."
+            "Voice capture is a visual stub in Phase 2. Use text input below."
         } else {
             null
         }
